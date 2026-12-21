@@ -1,7 +1,7 @@
 import torch
 
-from vlm_budget.data import N_PATCHES, PATCH_DIM
-from vlm_budget.model import BudgetNet, n_parameters
+from vlm_budget.data import N_PATCHES, PATCH_DIM, normalised_saliency, patchify
+from vlm_budget.model import BudgetNet, n_parameters, sincos_positions
 from vlm_budget.quant import set_bits
 
 
@@ -22,7 +22,7 @@ def test_top_k_keeps_k_distinct_valid_patches_with_the_highest_scores():
     model = BudgetNet(32, 8).eval()
     patches, q = batch(6)
     x, qe = model.embed_inputs(patches, q)
-    idx, score = model.kept_indices(x, qe, q)
+    idx, score = model.kept_indices(x, qe, q, normalised_saliency(patches))
     assert idx.shape == (6, 8)
     assert ((idx >= 0) & (idx < N_PATCHES)).all()
     assert all(len(set(row.tolist())) == 8 for row in idx)
@@ -30,11 +30,9 @@ def test_top_k_keeps_k_distinct_valid_patches_with_the_highest_scores():
     assert (score.gather(1, idx) >= eighth).all()
 
 
-def test_full_budget_has_no_scorer_and_ignores_noise():
+def test_full_budget_has_no_scorer_and_is_deterministic():
     model = BudgetNet(32, 64)
     assert not model.scored and not hasattr(model, "key")
-    model.train()
-    model.noise = 1.0
     assert torch.equal(model(*batch()), model(*batch()))
 
 
@@ -50,15 +48,11 @@ def test_scores_depend_on_the_question():
     assert not torch.allclose(s1, s2)
 
 
-def test_noise_changes_selection_only_while_training():
+def test_selection_is_deterministic():
     torch.manual_seed(2)
     model = BudgetNet(32, 8)
     patches, q = batch(8)
-    model.noise = 1.0
-    model.eval()
     assert torch.equal(model(patches, q), model(patches, q))
-    model.train()
-    assert not torch.equal(model(patches, q), model(patches, q))
 
 
 def test_scorer_receives_gradient_through_the_gate():
@@ -68,6 +62,7 @@ def test_scorer_receives_gradient_through_the_gate():
     model(patches, q).pow(2).sum().backward()
     assert model.key.weight.grad.abs().sum() > 0
     assert model.query.weight.grad.abs().sum() > 0
+    assert model.prior.grad.abs() > 0
 
 
 def test_external_selector_takes_the_given_top_k():
@@ -85,6 +80,29 @@ def test_external_selector_takes_the_given_top_k():
     except ValueError:
         return
     raise AssertionError("a selector without scores must be refused")
+
+
+def test_a_silent_question_term_keeps_the_most_salient_patches():
+    model = BudgetNet(32, 8).eval()
+    for layer in (model.key, model.query):
+        torch.nn.init.zeros_(layer.weight)
+        torch.nn.init.zeros_(layer.bias)
+    img = torch.full((2, 3, 32, 32), 64, dtype=torch.uint8)
+    img[0, :, 0:4, 0:4] = 255
+    img[1, :, 28:32, 28:32] = 255
+    patches = patchify(img)
+    q = torch.tensor([[1, 9, 0]] * 2)
+    x, qe = model.embed_inputs(patches, q)
+    idx, _ = model.kept_indices(x, qe, q, normalised_saliency(patches))
+    assert 0 in idx[0].tolist() and 63 in idx[1].tolist()
+
+
+def test_sincos_positions_tell_patches_apart():
+    table = sincos_positions(8, 32)
+    assert table.shape == (64, 32)
+    assert torch.unique(table, dim=0).shape[0] == 64
+    assert torch.equal(table[0, :16], table[7, :16])
+    assert torch.equal(table[0, 16:], table[8, 16:])
 
 
 def test_fewer_bits_move_the_output_further():

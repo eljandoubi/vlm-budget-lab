@@ -67,6 +67,12 @@ def patch_saliency(patches: torch.Tensor) -> torch.Tensor:
     return (pix - background[:, None, :, None]).abs().mean(dim=(2, 3))
 
 
+def normalised_saliency(patches: torch.Tensor) -> torch.Tensor:
+    """Patch saliency divided by the largest one of its image, so each row ends at 1."""
+    s = patch_saliency(patches)
+    return s / s.amax(dim=1, keepdim=True).clamp_min(1e-6)
+
+
 def chance_accuracy(qtype: torch.Tensor) -> float:
     """Accuracy of a uniform guess inside the answer set of each question type."""
     sizes = np.array(ANSWER_SET_SIZE)[qtype.numpy()]

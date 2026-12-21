@@ -9,11 +9,12 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from .data import N_PATCHES, PATCH_DIM
+from .data import GRID, N_PATCHES, PATCH_DIM, normalised_saliency
 from .quant import QLinear
 from .scene import N_ANSWERS, PAD, Q_LEN, VOCAB
 
 SELECTORS = ("learned", "saliency", "random")  # the last two get scores from the caller
+PRIOR_INIT = 4.0  # start weight of the saliency term in the learned score
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,17 @@ class Geometry:
 
 
 GEOMETRY = Geometry()
+
+
+def sincos_positions(grid: int, width: int) -> torch.Tensor:
+    """(grid * grid, width) table of sine and cosine features of the row and column."""
+    quarter = width // 4
+    freq = 64.0 ** (-torch.arange(quarter) / quarter)
+    angle = torch.arange(grid).float()[:, None] * freq
+    one = torch.cat([angle.sin(), angle.cos()], dim=1)
+    rows = one[:, None, :].expand(grid, grid, -1)
+    cols = one[None, :, :].expand(grid, grid, -1)
+    return torch.cat([rows, cols], dim=-1).reshape(grid * grid, width)
 
 
 class Block(nn.Module):
@@ -72,16 +84,17 @@ class BudgetNet(nn.Module):
             raise ValueError(f"keep must be in 1..{g.n_patches}, got {keep}")
         if selector not in SELECTORS:
             raise ValueError(f"unknown selector {selector!r}")
-        self.keep, self.selector, self.noise = keep, selector, 0.0
+        self.keep, self.selector = keep, selector
         self.scored = keep < g.n_patches and selector == "learned"
         self.embed = QLinear(g.patch_dim, width)
-        self.pos = nn.Parameter(torch.randn(g.n_patches, width) * 0.1)
+        self.pos = nn.Parameter(0.5 * sincos_positions(GRID, width))
         self.tok = nn.Embedding(g.vocab, width)
         self.qpos = nn.Parameter(torch.randn(g.q_len, width) * 0.1)
         self.cls = nn.Parameter(torch.zeros(1, 1, width))
         if self.scored:
             self.key = QLinear(width, g.score_dim)
             self.query = QLinear(width, g.score_dim)
+            self.prior = nn.Parameter(torch.tensor(PRIOR_INIT))
         self.blocks = nn.ModuleList(
             Block(width, g.heads, g.mlp_ratio) for _ in range(g.depth)
         )
@@ -101,21 +114,19 @@ class BudgetNet(nn.Module):
 
     def kept_indices(self, x, q, qtok, external_score=None):
         """Indices (B, keep) of the kept patches and the scores they come from."""
+        if external_score is None and (self.scored or self.keep < x.shape[1]):
+            raise ValueError("patch saliency or scores are needed to pick patches")
         if self.scored:
-            score = self.learned_scores(x, q, qtok)
-        elif external_score is None:
-            raise ValueError("this model needs external_score to pick patches")
+            score = self.learned_scores(x, q, qtok) + self.prior * external_score
         else:
             score = external_score
-        noisy = score
-        if self.scored and self.training and self.noise > 0:
-            u = torch.rand_like(score).clamp(1e-6, 1 - 1e-6)
-            noisy = score - self.noise * torch.log(-torch.log(u))
-        return noisy.topk(self.keep, dim=1).indices, score
+        return score.topk(self.keep, dim=1).indices, score
 
     def forward(self, patches, qtok, external_score=None) -> torch.Tensor:
         x, q = self.embed_inputs(patches, qtok)
         if self.keep < x.shape[1]:
+            if self.scored and external_score is None:
+                external_score = normalised_saliency(patches)
             idx, score = self.kept_indices(x, q, qtok, external_score)
             x = x.gather(1, idx.unsqueeze(-1).expand(-1, -1, x.shape[-1]))
             if self.scored:

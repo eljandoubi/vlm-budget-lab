@@ -35,6 +35,14 @@ def test_saliency_marks_the_object_patch():
     assert s.sum() == s.max()
 
 
+def test_normalised_saliency_peaks_at_one():
+    img = torch.full((2, 3, 32, 32), 64, dtype=torch.uint8)
+    img[0, :, 8:12, 16:20] = 255
+    s = data.normalised_saliency(data.patchify(img))
+    assert s[0].max() == 1.0 and s[0].min() == 0.0
+    assert s[1].abs().sum() == 0
+
+
 def test_chance_accuracy_by_hand():
     qtype = torch.tensor([0, 1, 4, 4])
     expected = (1 / 4 + 1 / 3 + 1 / 2 + 1 / 2) / 4

@@ -53,7 +53,8 @@ def weight_bytes(cfg: Config, g: Geometry = GEOMETRY, scored: bool = True) -> fl
     scales = 4 * outputs if cfg.bits < FP32 else 0
     embeddings = (g.n_patches + g.vocab + g.q_len + 1) * cfg.d
     norms = 2 * cfg.d * (2 * g.depth + 1)
-    return matrix + scales + 4 * outputs + 4 * (embeddings + norms)
+    prior = 4 if scored and cfg.k < g.n_patches else 0
+    return matrix + scales + 4 * outputs + 4 * (embeddings + norms) + prior
 
 
 def activation_bytes(cfg: Config, g: Geometry = GEOMETRY, scored: bool = True) -> float:
@@ -106,8 +107,13 @@ def grid_configs() -> list[Config]:
 
 
 def grid_costs(
-    definition: str = "balanced", g: Geometry = GEOMETRY
+    definition: str = "balanced",
+    g: Geometry = GEOMETRY,
+    configs: list[Config] | None = None,
 ) -> dict[Config, float]:
-    ref = reference_cost(g)
+    """Scalar cost of each configuration, relative to the largest one of the list."""
+    configs = configs or grid_configs()
+    top = Config(max(c.k for c in configs), max(c.d for c in configs), FP32)
+    ref = cost(top, g)
     weights = COST_DEFINITIONS[definition]
-    return {c: scalar_cost(cost(c, g), ref, weights) for c in grid_configs()}
+    return {c: scalar_cost(cost(c, g), ref, weights) for c in configs}

@@ -38,7 +38,7 @@ def test_scorer_is_charged_only_when_tokens_are_dropped():
     part = Config(32, 32, 32)
     assert cs.flops(part) > cs.flops(part, scored=False)
     jump = cs.weight_bytes(part) - cs.weight_bytes(full)
-    assert jump == 2 * (16 * 32 * 4 + 16 * 4)
+    assert jump == 2 * (16 * 32 * 4 + 16 * 4) + 4
 
 
 @pytest.mark.parametrize("definition", list(cs.COST_DEFINITIONS))
