@@ -60,3 +60,31 @@ def test_joint_search_takes_the_best_configuration_that_fits():
         assert abs(row["val_acc"] - max(within)) < 1e-12
     assert {r["method"] for r in summary} == set(e2.METHODS)
     assert len(gaps) == 3 * len(e2.COMPARISONS)
+
+
+def test_picking_on_the_other_seeds_ignores_a_lucky_run():
+    lucky = Config(8, 16, 2)
+
+    def base(c):
+        return 0.5 + 0.0002 * c.k + 0.0003 * c.d - 0.0001 * c.bits
+
+    def with_luck(c):
+        return base(c) + (0.3 if c == lucky else 0.0)
+
+    cells = {
+        0: fake_cell(with_luck, seed=0),
+        1: fake_cell(base, seed=1),
+        2: fake_cell(base, seed=2),
+    }
+    own = e2.allocation("R1", cells, n_boot=20)[0]
+    other = e2.allocation("R1", cells, n_boot=20, pick_on="other")[0]
+
+    def seed0_joint(choices):
+        return {
+            (r["k"], r["d"], r["bits"])
+            for r in choices
+            if r["method"] == "joint" and r["seed"] == 0
+        }
+
+    assert seed0_joint(own) == {(8, 16, 2)}
+    assert (8, 16, 2) not in seed0_joint(other)

@@ -113,7 +113,9 @@ def allocation_table(root: Path) -> str:
     data = [
         r
         for r in read_csv(root / "e2_allocation.csv")
-        if r["definition"] == "balanced" and r["low_bit"] == "qat"
+        if r["definition"] == "balanced"
+        and r["low_bit"] == "qat"
+        and r["pick"] == "own"
     ]
     methods = ["joint", "best_order", "greedy", "uniform", "k>d>bits", "bits>d>k"]
     names = [
@@ -142,7 +144,9 @@ def gap_table(root: Path) -> str:
     data = [
         r
         for r in read_csv(root / "e2_gaps.csv")
-        if r["definition"] == "balanced" and r["low_bit"] == "qat"
+        if r["definition"] == "balanced"
+        and r["low_bit"] == "qat"
+        and r["pick"] == "own"
     ]
     comps = [
         "joint - best_order",
@@ -166,12 +170,13 @@ def sensitivity_table(root: Path) -> str:
     ]
     rows = []
     for regime in sorted({r["regime"] for r in data}):
-        for definition, low_bit in (
-            ("balanced", "qat"),
-            ("balanced", "ptq"),
-            ("weights", "qat"),
-            ("memory", "qat"),
-            ("flops", "qat"),
+        for definition, low_bit, pick_on in (
+            ("balanced", "qat", "own"),
+            ("balanced", "ptq", "own"),
+            ("weights", "qat", "own"),
+            ("memory", "qat", "own"),
+            ("flops", "qat", "own"),
+            ("balanced", "qat", "other"),
         ):
             part = {
                 float(r["budget_q"]): r
@@ -179,12 +184,14 @@ def sensitivity_table(root: Path) -> str:
                 if r["regime"] == regime
                 and r["definition"] == definition
                 and r["low_bit"] == low_bit
+                and r["pick"] == pick_on
             }
+            name = f"{definition}, {low_bit}"
+            if pick_on == "other":
+                name += ", picked on the other seeds"
             cells = [_gap(part[q]) for q in sorted(part)]
-            rows.append([regime, f"{definition}, {low_bit}"] + cells)
-    return markdown_table(
-        rows, ["regime", "cost, low-bit recipe", "q=0.25", "q=0.50", "q=0.75"]
-    )
+            rows.append([regime, name] + cells)
+    return markdown_table(rows, ["regime", "variant", "q=0.25", "q=0.50", "q=0.75"])
 
 
 def trade_table(root: Path) -> str:
@@ -222,9 +229,11 @@ def gain_table(root: Path) -> str:
                 and int(r["bits"]) == bits
             ]
             gains = [float(r["gain"]) for r in part]
-            clear = sum(float(r["ci_lo"]) > 0 for r in part)
+            above = sum(float(r["ci_lo"]) > 0 for r in part)
+            below = sum(float(r["ci_hi"]) < 0 for r in part)
             cells.append(
-                f"{_signed(float(np.mean(gains)))} ({clear} of {len(part)} above 0)"
+                f"{_signed(float(np.mean(gains)))} "
+                f"({above} above 0, {below} below 0, of {len(part)})"
             )
         rows.append([regime] + cells)
     header = ["regime", "fp32", "8 bits", "4 bits", "2 bits"]

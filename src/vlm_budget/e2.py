@@ -43,18 +43,26 @@ def allocation(
     low_bit: str = "qat",
     quantiles=QUANTILES,
     n_boot: int = 2000,
+    pick_on: str = "own",
 ):
     """Choices per seed, summary per method and paired gaps, for each cost budget."""
     seeds = sorted(cells)
     val = {s: accuracy_table(cells[s], "val", low_bit) for s in seeds}
     test = {s: accuracy_table(cells[s], "test", low_bit) for s in seeds}
+    # "other": a seed's picks read the mean validation accuracy of the other seeds
+    seen = {
+        s: {c: float(np.mean([val[t][c] for t in seeds if t != s])) for c in val[s]}
+        if pick_on == "other"
+        else val[s]
+        for s in seeds
+    }
     costs = grid_costs(definition, configs=list(test[seeds[0]]))
     budgets = alloc.budget_levels(costs, quantiles)
-    base = dict(regime=regime, definition=definition, low_bit=low_bit)
+    base = dict(regime=regime, definition=definition, low_bit=low_bit, pick=pick_on)
     choices, summary, gaps = [], [], []
     for q, budget in zip(quantiles, budgets, strict=True):
         chosen = {
-            m: {s: pick(m, val[s], costs, budget) for s in seeds} for m in METHODS
+            m: {s: pick(m, seen[s], costs, budget) for s in seeds} for m in METHODS
         }
         for m in METHODS:
             for s in seeds:
@@ -70,7 +78,7 @@ def allocation(
                         d=c.d,
                         bits=c.bits,
                         cost=costs[c],
-                        val_acc=val[s][c],
+                        val_acc=seen[s][c],
                         test_acc=test[s][c],
                     )
                 )
@@ -190,10 +198,13 @@ def main(argv=None) -> None:
     tables = {name: [] for name in ("choices", "summary", "gaps", "comp", "front")}
     for regime in regimes:
         ce = load_cells(root, regime, seeds, "ce")
-        variants = [(d, "qat") for d in COST_DEFINITIONS] + [("balanced", "ptq")]
-        for definition, low_bit in variants:
-            choices, summary, gaps = allocation(regime, ce, definition, low_bit)
-            if (definition, low_bit) == ("balanced", "qat"):
+        variants = [(d, "qat", "own") for d in COST_DEFINITIONS]
+        variants += [("balanced", "ptq", "own"), ("balanced", "qat", "other")]
+        for definition, low_bit, pick_on in variants:
+            choices, summary, gaps = allocation(
+                regime, ce, definition, low_bit, pick_on=pick_on
+            )
+            if (definition, low_bit, pick_on) == ("balanced", "qat", "own"):
                 tables["choices"] += choices
             tables["summary"] += summary
             tables["gaps"] += gaps
