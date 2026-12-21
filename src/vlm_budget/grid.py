@@ -37,6 +37,7 @@ class GridSpec:
     lr_ref_width: int = 32
     kd_weight: float = 0.5
     control_width: int = 64
+    distil_widths: tuple[int, ...] = (32, 64)
 
 
 QUICK = GridSpec(
@@ -48,18 +49,16 @@ QUICK = GridSpec(
     samples=1500,
     batch=32,
     control_width=16,
+    distil_widths=(16,),
 )
 
 
 def plan(recipe: str, spec: GridSpec) -> list[tuple[str, int, int]]:
     """(selector, k, width) of every model the recipe trains."""
-    top = (max(spec.ks), max(spec.widths))
     if recipe == "ce":
         return [("learned", k, d) for d in spec.widths for k in spec.ks]
     if recipe == "kd":
-        return [
-            ("learned", k, d) for d in spec.widths for k in spec.ks if (k, d) != top
-        ]
+        return [("learned", k, d) for d in spec.distil_widths for k in spec.ks]
     if recipe == "control":
         small = [k for k in spec.ks if k < max(spec.ks)]
         return [(s, k, spec.control_width) for s in SELECTOR_CONTROLS for k in small]
