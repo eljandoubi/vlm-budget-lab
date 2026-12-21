@@ -17,7 +17,8 @@ def test_answers_on_a_hand_made_scene():
     assert sc.answer_question(s, sc.EXISTS, 0, 0) == sc.YES
     assert sc.answer_question(s, sc.EXISTS, 0, 1) == sc.NO
     assert sc.answer_question(s, sc.SIDE_OF_COLOUR, 1) == sc.RIGHT
-    assert sc.answer_question(s, sc.LEVEL_OF_SHAPE, 2) == sc.BOTTOM
+    assert sc.answer_question(s, sc.LEVEL_OF_COLOUR, 2) == sc.BOTTOM
+    assert sc.answer_question(s, sc.LEVEL_OF_COLOUR, 0) == sc.TOP
     assert sc.answer_question(s, sc.LARGEST_COLOUR) == 1
 
 
@@ -61,7 +62,7 @@ def test_shape_pixel_counts():
     one = np.array([0, 1, 2, -1])
     centre = np.full(4, 10)
     masks = sc.shape_mask(one, centre, centre, np.full(4, 3))
-    assert masks.sum(axis=(1, 2)).tolist() == [49, 37, 33, 0]
+    assert masks.sum(axis=(1, 2)).tolist() == [49, 40, 33, 0]
 
 
 def test_render_without_noise_gives_palette_colours():
@@ -69,16 +70,18 @@ def test_render_without_noise_gives_palette_colours():
     img = sc.render(hand_scene(), clean, np.random.default_rng(0))
     assert img.shape == (1, 3, sc.SIZE, sc.SIZE) and img.dtype == np.uint8
     assert img[0, :, 8, 8].tolist() == [255, 0, 0]
-    assert img[0, :, 8, 24].tolist() == [0, 255, 0]
+    assert img[0, :, 8, 28].tolist() == [0, 255, 0]
+    assert img[0, :, 8, 24].tolist() == [64, 64, 64]
     assert img[0, :, 24, 8].tolist() == [0, 0, 255]
     assert img[0, :, 0, 31].tolist() == [64, 64, 64]
 
 
-def test_clutter_is_dimmer_than_objects():
-    cluttered = sc.Regime("c", (3,), 0.0, (8, 14))
+def test_clutter_blocks_are_bright_and_bounded():
+    cluttered = sc.Regime("c", (3,), 0.0, (12, 20))
     img = sc.render(sc.make_scene([]), cluttered, np.random.default_rng(1))
-    assert (img != 64).any()
-    assert img.max() <= round(0.75 * 255)
+    lit = (img != 64).any(axis=1)
+    assert lit.any() and lit.sum() <= 20 * 16
+    assert (img[0].max(axis=0)[lit[0]] >= round(0.6 * 255)).all()
 
 
 def test_sampled_questions_match_the_scene_answers():

@@ -11,9 +11,11 @@ CELL = SIZE // 2
 MAX_OBJECTS = 4
 
 COLOURS = ("red", "green", "blue", "yellow")
-SHAPES = ("square", "disc", "cross")
+SHAPES = ("square", "ring", "cross")
 PALETTE = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0]], dtype=np.float32)
 BACKGROUND = 0.25
+CLUTTER_SIDES = (2, 4)
+CLUTTER_LEVEL = (0.6, 1.0)
 
 QTYPES = (
     "colour_of_shape",
@@ -22,7 +24,7 @@ QTYPES = (
     "count_colour",
     "exists",
     "side_of_colour",
-    "level_of_shape",
+    "level_of_colour",
     "largest_colour",
 )
 (
@@ -32,7 +34,7 @@ QTYPES = (
     COUNT_COLOUR,
     EXISTS,
     SIDE_OF_COLOUR,
-    LEVEL_OF_SHAPE,
+    LEVEL_OF_COLOUR,
     LARGEST_COLOUR,
 ) = range(len(QTYPES))
 
@@ -65,8 +67,19 @@ ARG_KINDS = {
     COUNT_COLOUR: ("colour",),
     EXISTS: ("colour", "shape"),
     SIDE_OF_COLOUR: ("colour",),
-    LEVEL_OF_SHAPE: ("shape",),
+    LEVEL_OF_COLOUR: ("colour",),
     LARGEST_COLOUR: (),
+}
+TOKEN_BASE = {"colour": 1 + len(QTYPES), "shape": 1 + len(QTYPES) + len(COLOURS)}
+TEMPLATES = {
+    COLOUR_OF_SHAPE: "what colour is the {}?",
+    SHAPE_OF_COLOUR: "what shape is the {} object?",
+    COUNT_SHAPE: "how many {}s are there?",
+    COUNT_COLOUR: "how many {} objects are there?",
+    EXISTS: "is there a {} {}?",
+    SIDE_OF_COLOUR: "is the {} object on the left or on the right?",
+    LEVEL_OF_COLOUR: "is the {} object at the top or at the bottom?",
+    LARGEST_COLOUR: "what colour is the largest object?",
 }
 
 
@@ -81,7 +94,7 @@ class Regime:
 REGIMES = {
     "R1": Regime("R1", radii=(5, 6, 7), noise=0.04, clutter=(0, 0)),
     "R2": Regime("R2", radii=(3, 4), noise=0.04, clutter=(0, 0)),
-    "R3": Regime("R3", radii=(3, 4), noise=0.12, clutter=(8, 14)),
+    "R3": Regime("R3", radii=(3, 4), noise=0.12, clutter=(12, 20)),
 }
 
 
@@ -135,10 +148,10 @@ def shape_mask(shape, cx, cy, r) -> np.ndarray:
     dy = np.abs(grid[None, :, None] - cy[:, None, None])
     rad = r[:, None, None]
     square = (dx <= rad) & (dy <= rad)
-    disc = dx**2 + dy**2 <= rad**2 + rad
+    ring = square & ~((dx <= rad - 2) & (dy <= rad - 2))
     cross = square & ((dx <= 1) | (dy <= 1))
     which = shape[:, None, None]
-    return np.select([which == 0, which == 1, which == 2], [square, disc, cross], False)
+    return np.select([which == 0, which == 1, which == 2], [square, ring, cross], False)
 
 
 def render(scenes: Scenes, regime: Regime, rng: np.random.Generator) -> np.ndarray:
@@ -150,14 +163,14 @@ def render(scenes: Scenes, regime: Regime, rng: np.random.Generator) -> np.ndarr
         blocks = rng.integers(lo, hi + 1, size=n)
         grid = np.arange(SIZE)
         for j in range(hi):
-            side = rng.integers(2, 4, size=n)
+            side = rng.integers(CLUTTER_SIDES[0], CLUTTER_SIDES[1] + 1, size=n)
             x0 = (rng.random(n) * (SIZE - side + 1)).astype(int)
             y0 = (rng.random(n) * (SIZE - side + 1)).astype(int)
             xs = (grid[None, :] >= x0[:, None]) & (grid[None, :] < (x0 + side)[:, None])
             ys = (grid[None, :] >= y0[:, None]) & (grid[None, :] < (y0 + side)[:, None])
             mask = ys[:, :, None] & xs[:, None, :] & (j < blocks)[:, None, None]
             colour = PALETTE[rng.integers(0, len(COLOURS), size=n)]
-            level = rng.uniform(0.35, 0.75, size=n).astype(np.float32)
+            level = rng.uniform(*CLUTTER_LEVEL, size=n).astype(np.float32)
             img = np.where(
                 mask[:, None], (colour * level[:, None])[:, :, None, None], img
             )
@@ -184,13 +197,13 @@ def questions_of_scene(shape, colour, cx, cy, r) -> list[tuple[int, int, int, in
         out.append((COUNT_SHAPE, s, -1, COUNT_A + len(hit)))
         if len(hit) == 1:
             out.append((COLOUR_OF_SHAPE, s, -1, hit[0][1]))
-            out.append((LEVEL_OF_SHAPE, s, -1, TOP if hit[0][3] < CELL else BOTTOM))
     for c in range(len(COLOURS)):
         hit = [o for o in objs if o[1] == c]
         out.append((COUNT_COLOUR, c, -1, COUNT_A + len(hit)))
         if len(hit) == 1:
             out.append((SHAPE_OF_COLOUR, c, -1, SHAPE_A + hit[0][0]))
             out.append((SIDE_OF_COLOUR, c, -1, LEFT if hit[0][2] < CELL else RIGHT))
+            out.append((LEVEL_OF_COLOUR, c, -1, TOP if hit[0][3] < CELL else BOTTOM))
         for s in range(len(SHAPES)):
             found = any(o[0] == s and o[1] == c for o in objs)
             out.append((EXISTS, c, s, YES if found else NO))
@@ -210,11 +223,27 @@ def answer_question(scene: Scenes, qtype: int, arg1: int = -1, arg2: int = -1):
 
 def encode_question(qtype: int, arg1: int = -1, arg2: int = -1) -> list[int]:
     """Token ids of a question: type, then one token per argument, then padding."""
-    token = {"colour": 9, "shape": 9 + len(COLOURS)}
     tokens = [1 + qtype]
     for kind, arg in zip(ARG_KINDS[qtype], (arg1, arg2), strict=False):
-        tokens.append(token[kind] + arg)
+        tokens.append(TOKEN_BASE[kind] + arg)
     return tokens + [PAD] * (Q_LEN - len(tokens))
+
+
+def decode_question(tokens) -> tuple[int, int, int]:
+    """Inverse of encode_question: (qtype, arg1, arg2), -1 for an unused argument."""
+    qtype = int(tokens[0]) - 1
+    args = [-1, -1]
+    for i, kind in enumerate(ARG_KINDS[qtype]):
+        args[i] = int(tokens[1 + i]) - TOKEN_BASE[kind]
+    return qtype, args[0], args[1]
+
+
+def question_text(tokens) -> str:
+    """The question in words."""
+    qtype, a1, a2 = decode_question(tokens)
+    names = {"colour": COLOURS, "shape": SHAPES}
+    args = [names[k][a] for k, a in zip(ARG_KINDS[qtype], (a1, a2), strict=False)]
+    return TEMPLATES[qtype].format(*args)
 
 
 def sample_questions(scenes: Scenes, rng: np.random.Generator):
