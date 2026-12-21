@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
 import numpy as np
 
 from . import cost as cs
 from .data import make_split
 from .scene import ANSWERS, question_text
+from .tables import write_csv
 
 
 def _cost(args: argparse.Namespace) -> None:
@@ -35,6 +37,9 @@ def _grid(args: argparse.Namespace) -> None:
     print("budget quantiles 0.25 0.5 0.75: " + " ".join(f"{q:.4f}" for q in levels))
     for cfg, value in sorted(costs.items(), key=lambda item: item[1]):
         print(f"k={cfg.k:<3} d={cfg.d:<4} bits={cfg.bits:<3} {value:.4f}")
+    if args.write:
+        write_csv(args.write, cs.grid_rows())
+        print(f"cost terms in {args.write}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -53,6 +58,11 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("grid", help="scalar cost of every grid configuration")
     p.add_argument(
         "--definition", default="balanced", choices=list(cs.COST_DEFINITIONS)
+    )
+    p.add_argument(
+        "--write",
+        type=Path,
+        help="also save the cost terms and the balanced scalar cost to this CSV",
     )
     p.set_defaults(run=_grid)
     args = parser.parse_args(argv)

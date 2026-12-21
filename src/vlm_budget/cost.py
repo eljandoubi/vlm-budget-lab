@@ -117,3 +117,23 @@ def grid_costs(
     ref = cost(top, g)
     weights = COST_DEFINITIONS[definition]
     return {c: scalar_cost(cost(c, g), ref, weights) for c in configs}
+
+
+def grid_rows() -> list[dict]:
+    """Cost terms and balanced scalar cost of every grid configuration."""
+    scalar = grid_costs()
+    rows = []
+    for cfg in grid_configs():
+        c = cost(cfg)
+        rows.append(
+            dict(
+                k=cfg.k,
+                d=cfg.d,
+                bits=cfg.bits,
+                weight_bytes=round(c.weight_bytes),
+                activation_bytes=round(c.activation_bytes),
+                flops=round(c.flops),
+                scalar_cost=scalar[cfg],
+            )
+        )
+    return rows
