@@ -8,6 +8,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
 
 COLOURS = ("#1f77b4", "#d62728", "#2ca02c")
 DPI = 110
@@ -57,13 +58,12 @@ def plot_knobs(rows: list[dict], path: Path) -> None:
 
 
 def plot_frontier(rows: list[dict], path: Path) -> None:
-    """Mean test accuracy of every configuration against its cost, per regime."""
+    """Mean test accuracy against cost per regime, with the budgets and the front."""
     regimes = sorted({r["regime"] for r in rows})
     fig, axes = plt.subplots(
         1, len(regimes), figsize=(3.4 * len(regimes), 3.2), sharey=True
     )
     axes = [axes] if len(regimes) == 1 else list(axes)
-    markers = {32: "o", 64: "s", 128: "^"}
     for ax, regime in zip(axes, regimes, strict=True):
         part = [r for r in rows if r["regime"] == regime]
         low = [r for r in part if int(r["bits"]) <= 4]
@@ -91,10 +91,12 @@ def plot_frontier(rows: list[dict], path: Path) -> None:
             "k-",
             lw=1,
         )
+        for level in np.quantile([float(r["cost"]) for r in part], (0.25, 0.5, 0.75)):
+            ax.axvline(level, color="k", ls=":", lw=0.8)
         ax.set_title(regime)
+        ax.set_xscale("log")
         ax.set_xlabel("cost (largest model = 1)")
         ax.grid(alpha=0.3)
-    del markers
     axes[0].set_ylabel("mean test accuracy")
     axes[0].legend(fontsize=7, loc="lower right")
     _save(fig, path)
@@ -114,6 +116,8 @@ def plot_gain(rows: list[dict], path: Path) -> None:
             ("qat", "#d62728"),
         ):
             rs = [r for r in rows if r["regime"] == regime and r["mode"] == mode]
+            if not rs:
+                continue
             ax.errorbar(
                 [float(r["cost"]) for r in rs],
                 [float(r["gain"]) for r in rs],
@@ -129,6 +133,7 @@ def plot_gain(rows: list[dict], path: Path) -> None:
             )
         ax.axhline(0, color="k", lw=0.8)
         ax.set_title(regime)
+        ax.set_xscale("log")
         ax.set_xlabel("cost (largest model = 1)")
         ax.grid(alpha=0.3)
     axes[0].set_ylabel("gain in test accuracy")
