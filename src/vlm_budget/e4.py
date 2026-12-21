@@ -9,7 +9,7 @@ import numpy as np
 import torch
 from scipy import stats
 
-from .cost import FP32, Config, cost, grid_costs
+from .cost import FP32, Config, cost, grid_costs, grid_rows
 from .data import N_PATCHES, PATCH_DIM
 from .grid import GridSpec
 from .model import BudgetNet
@@ -107,5 +107,6 @@ def main(argv=None) -> None:
     rows = latency_rows(spec, [(1, 1), (32, 1), (32, 4)], repeats=repeats)
     write_csv(root / "e4_latency.csv", rows)
     write_csv(root / "e4_fit.csv", fit_rows(rows))
+    write_csv(root / "cost_grid.csv", grid_rows())
     plot_latency(rows, root / "e4_latency.png")
     print(f"E4 tables in {root}")

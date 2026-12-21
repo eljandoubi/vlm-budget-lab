@@ -2,7 +2,7 @@
 
 For a small vision-language model trained from scratch on a controlled question-answering task, how much accuracy does choosing the visual token budget, the width and the weight precision jointly buy over choosing them one at a time, at equal cost? How does the best split move with the task?
 
-The task is synthetic and the models are tiny, so the numbers say nothing about real images or real devices. The repository holds the whole chain: a scene generator with exact answers, a transformer that keeps the $k$ highest-scoring visual tokens, simulated weight quantization, an analytic cost, training by cross-entropy and by distillation, and the allocation rules compared at equal cost. Every number below comes from a file in `results/`, written by a script in `scripts/`; `scripts/report.py` prints the tables of this README.
+The task is synthetic and the models are tiny, so the numbers say nothing about real images or real devices. The repository holds the whole chain: a scene generator with exact answers, a transformer that keeps the $k$ highest-scoring visual tokens, simulated weight quantization, an analytic cost, training by cross-entropy and by distillation, and the allocation rules compared at equal cost. Every number in the Findings and Results sections comes from a file in `results/`, written by a script in `scripts/`; `scripts/report.py` prints the tables of this README from those files. The cost values in the Cost section come from `results/cost_grid.csv`, which `scripts/e4_latency.py` and `vlm-budget grid --write` both write from `src/vlm_budget/cost.py`.
 
 ## Findings
 
@@ -55,12 +55,14 @@ The scalar cost averages the three terms relative to the largest configuration $
 
 $$c(k, d, b) = \tfrac13\Big(\tfrac{W}{W_0} + \tfrac{A}{A_0} + \tfrac{F}{F_0}\Big)$$
 
+Worked values for two configurations, printed by `scripts/report.py` from `results/cost_grid.csv`, which holds the three terms and the scalar cost of all 72 configurations:
+
 | configuration | weight bytes | activation bytes | FLOPs | cost |
 |---|---|---|---|---|
 | $(8, 32, 4)$ | 26,036 | 48,520 | 696,448 | 0.0317 |
 | $(64, 128, 32)$ | 1,138,248 | 879,176 | 41,177,600 | 1.0000 |
 
-The 72 configurations of the grid cost between 0.0302 and 1. E2 uses the 0.25, 0.5 and 0.75 quantiles of these costs as budgets: 0.0775, 0.1631 and 0.3069. Its sensitivity runs replace $c$ by the weights term alone, by the mean of the weights and activation terms, or by the FLOPs term alone. Not charged: the fixed patch saliency, the top-$k$ selection, softmax, layer norm and the nonlinearities.
+The 72 configurations of the grid cost between 0.0302 and 1 (the `scalar_cost` column of `results/cost_grid.csv`). E2 uses the 0.25, 0.5 and 0.75 quantiles of these costs as budgets, 0.0775, 0.1631 and 0.3069, which `vlm-budget grid` prints and `results/e2_allocation.csv` records in its `budget` column. Its sensitivity runs replace $c$ by the weights term alone, by the mean of the weights and activation terms, or by the FLOPs term alone. Not charged: the fixed patch saliency, the top-$k$ selection, softmax, layer norm and the nonlinearities.
 
 `tests/test_cost.py` checks the formulas against hand counts, $W$ against four times the parameter count in fp32, and $F$ against the framework's FLOP counter for three models (adding the $2 \cdot 64 \cdot 16$ scorer products that the counter does not see). It also checks that each cost definition does not decrease when a knob grows; for the weights-only definition this covers width and bits only, because a model with fewer than 64 tokens carries the scorer's weights.
 
@@ -273,12 +275,12 @@ The 12 fp32 models (4 token budgets, 3 widths) were timed on random inputs. For 
 
 - `src/vlm_budget/scene.py`, `data.py`: the scene generator, the questions with their exact answers, the splits, the patches, and the chance and question-only accuracies.
 - `model.py`, `quant.py`: the transformer with its token scorer, and the fake quantization of its linear layers.
-- `cost.py`, `alloc.py`: the cost formulas, and the allocation rules (joint search, the six squeeze orders, uniform, greedy).
+- `cost.py`, `alloc.py`: the cost formulas and the cost table of the grid, and the allocation rules (joint search, the six squeeze orders, uniform, greedy).
 - `train.py`, `grid.py`, `results.py`: training by cross-entropy and by distillation, quantization-aware fine-tuning, the grid of models of one regime and seed, and the saved accuracy and per-example correctness of every model.
 - `e1.py` to `e4.py`, `stats.py`, `tables.py`, `plots.py`, `report.py`, `cli.py`: the four experiment drivers, the paired bootstrap, the tables and figures, the markdown report and the command line.
 - `scripts/`: one entry point per experiment, and `report.py`.
-- `tests/`: 77 tests of the scene answers, the quantizer, the model, the cost formulas, the allocation rules on toy tables, the statistics, the command line and a quick end-to-end run of E1 to E4.
-- `results/`: the CSV tables and PNG figures cited here, and `results/raw`, one JSON file (every accuracy) and one NPZ file (the correctness of every test example) per regime, seed and recipe.
+- `tests/`: 88 tests of the scene answers, the quantizer, the model, the cost formulas and the committed cost table, the allocation rules on toy tables, the statistics, the training batches, the command line and a quick end-to-end run of E1 to E4.
+- `results/`: the CSV tables and PNG figures cited here, including `cost_grid.csv` (the cost terms of the 72 configurations), and `results/raw`, one JSON file (every accuracy) and one NPZ file (the correctness of every test example) per regime, seed and recipe.
 - `.github/workflows/ci.yml`: ruff, the format check and pytest on Python 3.11 and 3.12.
 
 ## Reproduce
@@ -301,12 +303,13 @@ python scripts/report.py
 
 E2 and E3 read the cells that E1 wrote, and E3 also loads the teachers that E1 saved in `runs/work`, which are not in the repository. A rerun skips the models already saved, and `--tabulate-only` rebuilds the tables of E1 and E3 from the saved cells in `results/raw`. Every experiment script takes `--quick` (tiny sizes, output in `runs/quick`), `--regimes R1,R3`, `--seeds 0,1` and `--root`. `scripts/report.py` prints the markdown tables of this README from `results/`, or from another folder with `--root`.
 
-The command line gives the cost of a configuration, samples of the task and the cost table of the grid:
+The command line gives the cost of a configuration, samples of the task and the cost table of the grid. With `--write`, the grid command also saves the cost terms of the 72 configurations in a CSV file. The committed `results/cost_grid.csv` was written this way, and `scripts/e4_latency.py` writes the same file next to its tables:
 
 ```
 vlm-budget cost --k 8 --d 32 --bits 4
 vlm-budget sample --regime R3 --n 5
 vlm-budget grid
+vlm-budget grid --write results/cost_grid.csv
 ```
 
 ## Method notes
@@ -326,7 +329,7 @@ Allocation rules. Every rule returns a configuration whose cost is at most the b
 
 Statistics. Configurations are chosen on the 2,000 validation examples and reported on the 4,000 test examples. A gap is the mean over seeds of the paired accuracy difference on the same test examples. Its interval is the 2.5 and 97.5 percentiles of 2,000 bootstrap resamples of the test examples, drawn within each seed. The interval leaves out the variation between seeds; the per-seed gaps are in `results/e2_gaps.csv`. In the variant picked on the other seeds, the rules of one seed read the mean validation accuracy of the other two seeds, so a pick cannot use the lucky or unlucky runs of its own seed.
 
-Distillation. The teacher is the model with 64 tokens, width 128 and fp32 weights of the same regime and seed. A student of that seed trains on the same scenes with the loss $(1-w)\,\mathrm{CE} + w\,T^2\,\mathrm{KL}$ against the teacher's logits, where $w = 0.5$ and $T = 1$. The pilot seed (100) compared $w \in \{0.2, 0.5\}$ and $T \in \{1, 2\}$ on the validation accuracy of three students (8 tokens at width 32, 32 at width 64, 64 at width 32). The mean was 0.738 for plain cross-entropy, 0.703 for $(0.5, 2)$, 0.752 for $(0.5, 1)$, 0.718 for $(0.2, 2)$ and 0.726 for $(0.2, 1)$. A configuration's gain is the test accuracy of its distilled student minus that of its cross-entropy student at the same precision (rounded after training), averaged over the seeds, with a paired bootstrap of 500 resamples of the test examples drawn within each seed. Allocation on the 48 student configurations of each recipe gives the split table.
+Distillation. The teacher is the model with 64 tokens, width 128 and fp32 weights of the same regime and seed. A student of that seed trains on the same scenes with the loss $(1-w)\,\mathrm{CE} + w\,T^2\,\mathrm{KL}$ against the teacher's logits, where $w = 0.5$ and $T = 1$. The pilot seed (100) compared $w \in \{0.2, 0.5\}$ and $T \in \{1, 2\}$ on the validation accuracy of three students (8 tokens at width 32, 32 at width 64, 64 at width 32). The mean was 0.738 for plain cross-entropy, 0.703 for $(0.5, 2)$, 0.752 for $(0.5, 1)$, 0.718 for $(0.2, 2)$ and 0.726 for $(0.2, 1)$. These five means are copied from the pilot log: the pilot runs are not in `results/` and no script of the repository reruns them. A configuration's gain is the test accuracy of its distilled student minus that of its cross-entropy student at the same precision (rounded after training), averaged over the seeds, with a paired bootstrap of 500 resamples of the test examples drawn within each seed. Allocation on the 48 student configurations of each recipe gives the split table.
 
 Latency. The 12 fp32 models (4 token budgets, 3 widths) run on random inputs after 20 warm-up calls. The table uses the median of 100 timed calls at batch 1 with 1 thread, and at batch 32 with 1 and with 4 threads. For each cost term it gives the Spearman rank correlation with the median latency and the $R^2$ of a least-squares line of latency on the term. `e4_latency.csv` records the load average at the time of each setting.
 

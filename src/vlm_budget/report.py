@@ -10,6 +10,8 @@ import numpy as np
 
 from .tables import markdown_table, pm, read_csv
 
+WORKED_COSTS = ((8, 32, 4), (64, 128, 32))
+
 
 def _group(rows: list[dict], *keys: str) -> dict:
     out = defaultdict(list)
@@ -29,6 +31,27 @@ def _signed(value: float, digits: int = 3) -> str:
 def _gap(row: dict) -> str:
     gap, lo, hi = (float(row[k]) for k in ("mean_gap", "ci_lo", "ci_hi"))
     return f"{_signed(gap)} [{_signed(lo)}, {_signed(hi)}]"
+
+
+def cost_table(root: Path) -> str:
+    rows = {
+        (int(r["k"]), int(r["d"]), int(r["bits"])): r
+        for r in read_csv(root / "cost_grid.csv")
+    }
+    out = []
+    for k, d, bits in WORKED_COSTS:
+        r = rows[(k, d, bits)]
+        out.append(
+            [
+                f"$({k}, {d}, {bits})$",
+                f"{int(r['weight_bytes']):,}",
+                f"{int(r['activation_bytes']):,}",
+                f"{int(r['flops']):,}",
+                f"{float(r['scalar_cost']):.4f}",
+            ]
+        )
+    header = ["configuration", "weight bytes", "activation bytes", "FLOPs", "cost"]
+    return markdown_table(out, header)
 
 
 def reference_table(root: Path) -> str:
@@ -283,6 +306,7 @@ def latency_table(root: Path) -> str:
 
 
 SECTIONS = {
+    "cost": cost_table,
     "reference": reference_table,
     "knobs": knob_tables,
     "controls": control_table,

@@ -45,6 +45,7 @@ def test_quick_pipeline_runs_every_experiment(tmp_path, monkeypatch, capsys):
     )
     assert read_csv(root / "e3_split.csv")
     assert len(read_csv(root / "e4_latency.csv")) == 12
+    assert len(read_csv(root / "cost_grid.csv")) == 72
     assert {r["predictor"] for r in read_csv(root / "e4_fit.csv")} == set(e4.PREDICTORS)
     assert (root / "e1_knobs.png").exists() and (root / "e4_latency.png").exists()
     capsys.readouterr()
@@ -52,4 +53,5 @@ def test_quick_pipeline_runs_every_experiment(tmp_path, monkeypatch, capsys):
     printed = capsys.readouterr().out
     assert all(f"## {name}" in printed for name in report.SECTIONS)
     assert printed.count("| regime") >= 8
+    assert "| $(8, 32, 4)$ | 26,036 | 48,520 | 696,448 | 0.0317 |" in printed
     assert "fp32, fine-tuned like QAT" in printed and "32 bits" not in printed
