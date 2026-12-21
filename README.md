@@ -32,8 +32,8 @@ Numbers are test accuracies, mean over 3 seeds. R1 has large objects, R2 small o
 | token budget k | 8, 16, 32 or 64: the top k patches by a score made of a learned weight on a fixed patch saliency plus a question-conditioned dot product. k = 64 keeps all patches and has no scorer |
 | width d | 32, 64 or 128 |
 | weight bits b | 2, 3, 4, 6, 8 or fp32. Symmetric round-to-nearest per output row on every linear layer; activations stay fp32 |
-| training | 100,000 examples seen per model (2 passes over 50,000), batch 64, AdamW, learning rate $3\cdot10^{-3}\sqrt{32/d}$, cosine decay |
-| QAT | for b of 4 and below: a copy of the trained model, 25,000 more examples at 0.3 of the learning rate, straight-through gradient |
+| training | 100,000 examples requested per model, run as 1,562 batches of 64 (99,968 examples: two passes of 781 batches over the 50,000 training scenes), AdamW, learning rate $3\cdot10^{-3}\sqrt{32/d}$, cosine decay |
+| QAT | for b of 4 and below: a copy of the trained model, 25,000 more examples requested (390 batches of 64, 24,960 examples) at 0.3 of the learning rate, straight-through gradient |
 | extra-training control | the (64 tokens, width 128) model, fine-tuned like QAT with no rounding |
 | selection controls | at width 64 and k below 64: the top k fixed saliencies with no scorer, and random patches |
 | distillation | the model with 64 tokens, width 128 and fp32 weights of the same regime and seed teaches students of width 32 and 64; loss $0.5\,\mathrm{CE} + 0.5\,\mathrm{KL}$ at temperature 1, with weight and temperature picked on a pilot seed |
@@ -80,7 +80,7 @@ Chance is a uniform guess inside the answer set of each question. Question only 
 
 ### E1: each knob alone
 
-Each table varies one knob and keeps the other two at their maximum. The bits table rounds the largest model after training (post-training), or fine-tunes it with the rounding in the loop (QAT, for 4 bits and below). Its last row fine-tunes the unrounded model like QAT, which separates the effect of the extra 25,000 examples from the effect of rounding.
+Each table varies one knob and keeps the other two at their maximum. The bits table rounds the largest model after training (post-training), or fine-tunes it with the rounding in the loop (QAT, for 4 bits and below). Its last row fine-tunes the unrounded model like QAT, which separates the effect of the extra fine-tuning from the effect of rounding.
 
 Visual tokens kept, with width 128 and fp32 weights:
 
@@ -313,6 +313,8 @@ vlm-budget grid
 
 Scorer. A patch scores $w\,s_i + \langle \mathrm{key}(x_i), \mathrm{query}(q)\rangle / \sqrt{16}$. Here $s_i$ is the patch saliency divided by the largest saliency of its image, $q$ is the mean of the question token embeddings (padding excluded), and $w$ is a learned scalar that starts at 4. Saliency is the mean absolute colour deviation of the patch from the median colour of the image. The top $k$ patches are kept. Each kept token is multiplied by $1 + g - \mathrm{sg}(g)$, with $g$ the sigmoid of its score, which leaves the forward value at 1 and gives the scorer a gradient. The fixed-saliency control keeps the top $k$ saliencies and has no scorer; the random control draws random scores for each example.
 
+Training. The example counts in the Setup table are requested budgets. `fit` runs `samples // batch` whole batches of 64: 1,562 batches and 99,968 examples for a model, 390 batches and 24,960 examples for a QAT or control fine-tune. A pass over the 50,000 training scenes is one random permutation cut into 781 batches, which leaves out the last 16 scenes of that permutation; a model trains for two such passes.
+
 Quantization. Every linear layer (patch embedding, the two score projections, attention, MLP, head) rounds its weight matrix per output row. The levels are $\{-q, \dots, q\}$ with $q = 2^{b-1} - 1$, and the scale is the largest absolute weight of the row divided by $q$. Post-training quantization rounds the trained weights; QAT keeps the full-precision weights and passes the gradient through the rounding. The main allocation variant uses QAT for $b \le 4$ and post-training rounding for $b \ge 6$.
 
 Allocation rules. Every rule returns a configuration whose cost is at most the budget; the budgets are the 0.25, 0.5 and 0.75 quantiles of the 72 grid costs.
@@ -332,11 +334,11 @@ Pilot choices. A few settings were fixed on a separate pilot seed (100) from val
 
 ## Limits
 
-- The task is synthetic (32 x 32 scenes of three shapes in four colours) and the models are tiny: two blocks, widths 32 to 128, 100,000 training examples each. None is trained to convergence and training is noisy: in R2 with seed 0 and width 32, the fp32 model with 8 tokens scores 0.804 and the one with 16 tokens 0.682 (`results/raw/R2_s0_ce.json`). The learning rate rule and the distillation settings were fixed on a pilot seed.
+- The task is synthetic (32 x 32 scenes of three shapes in four colours) and the models are tiny: two blocks, widths 32 to 128, and a requested budget of 100,000 training examples each (99,968 processed, whole batches only). None is trained to convergence and training is noisy: in R2 with seed 0 and width 32, the fp32 model with 8 tokens scores 0.804 and the one with 16 tokens 0.682 (`results/raw/R2_s0_ce.json`). The learning rate rule and the distillation settings were fixed on a pilot seed.
 - Precision is simulated: weights are rounded and activations stay fp32. No low-bit kernel is run, so the bits enter the cost by the formula only. E4 times fp32 models only, and its timings carry the noise of other jobs running at the same time (the load average of each setting is in `e4_latency.csv`).
 - Three seeds per regime. The bootstrap intervals cover the 4,000 test examples of each seed and leave out the variation between seeds, which is large for the narrow models (see the spreads in the tables); the per-seed gaps are in `results/e2_gaps.csv`. A search over trained models also profits from lucky runs, which the variant picked on the other seeds in the sensitivity table checks.
 - The joint search is an oracle: it needs all 72 models of a regime and seed trained, and it picks on 2,000 validation examples, so a near tie can go to a configuration that is worse on the test split.
-- The recipes are not equally trained. A QAT model sees 25,000 more examples than the fp32 and post-training models; the control row of the bits table measures this at one configuration, and the post-training variant of E2 removes it. E3 covers widths 32 and 64 only and rounds after training without fine-tuning.
+- The recipes are not equally trained. A QAT model is fine-tuned on 24,960 more examples (25,000 requested) than the fp32 and post-training models saw; the control row of the bits table measures this at one configuration, and the post-training variant of E2 removes it. E3 covers widths 32 and 64 only and rounds after training without fine-tuning.
 - The learned scorer scores below the fixed patch saliency at every token budget (controls table), and the saliency is not charged in the cost. The configurations with fewer than 64 tokens are therefore built on a selector that is weaker than a free one, and a better selector could change the trade between tokens and the other knobs.
 
 ## License

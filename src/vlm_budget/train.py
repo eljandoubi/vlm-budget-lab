@@ -19,7 +19,7 @@ QAT_LR_SCALE = 0.3
 
 @dataclass(frozen=True)
 class TrainSpec:
-    """Optimiser settings; `samples` counts the training examples seen in total."""
+    """Optimiser settings; `fit` runs `samples // batch` whole batches."""
 
     samples: int
     batch: int = 128
