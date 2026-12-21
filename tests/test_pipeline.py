@@ -1,8 +1,8 @@
-from vlm_budget import e1, e2, e3, e4
+from vlm_budget import e1, e2, e3, e4, report
 from vlm_budget.tables import read_csv
 
 
-def test_quick_pipeline_runs_every_experiment(tmp_path, monkeypatch):
+def test_quick_pipeline_runs_every_experiment(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     flags = ["--quick", "--regimes", "R1", "--seeds", "0,1"]
     e1.main(flags)
@@ -45,3 +45,8 @@ def test_quick_pipeline_runs_every_experiment(tmp_path, monkeypatch):
     assert len(read_csv(root / "e4_latency.csv")) == 12
     assert {r["predictor"] for r in read_csv(root / "e4_fit.csv")} == set(e4.PREDICTORS)
     assert (root / "e1_knobs.png").exists() and (root / "e4_latency.png").exists()
+    capsys.readouterr()
+    report.main(["--root", str(root)])
+    printed = capsys.readouterr().out
+    assert all(f"## {name}" in printed for name in report.SECTIONS)
+    assert printed.count("| regime") >= 8
