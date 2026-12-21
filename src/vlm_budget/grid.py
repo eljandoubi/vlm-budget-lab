@@ -36,6 +36,7 @@ class GridSpec:
     lr: float = 3e-3
     lr_ref_width: int = 32
     kd_weight: float = 0.5
+    kd_temperature: float = 1.0
     control_width: int = 64
     distil_widths: tuple[int, ...] = (32, 64)
 
@@ -74,6 +75,7 @@ def train_spec(spec: GridSpec, recipe: str, width: int) -> TrainSpec:
         batch=spec.batch,
         lr=spec.lr * (spec.lr_ref_width / width) ** 0.5,
         kd_weight=spec.kd_weight if recipe == "kd" else 0.0,
+        temperature=spec.kd_temperature,
     )
 
 

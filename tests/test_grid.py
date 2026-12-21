@@ -1,12 +1,19 @@
 from dataclasses import replace
 
-from vlm_budget.grid import QUICK, plan, run_cell
+from vlm_budget.grid import QUICK, plan, run_cell, train_spec
 
 SMALL = replace(QUICK, widths=(16,), ptq_bits=(4,), qat_bits=(4,))
 
 
 def quiet(_message: str) -> None:
     return None
+
+
+def test_distillation_settings_reach_the_training_spec():
+    spec = replace(SMALL, kd_weight=0.3, kd_temperature=1.5)
+    assert train_spec(spec, "kd", 16).kd_weight == 0.3
+    assert train_spec(spec, "kd", 16).temperature == 1.5
+    assert train_spec(spec, "ce", 16).kd_weight == 0.0
 
 
 def test_extra_recipe_trains_only_the_largest_model():
