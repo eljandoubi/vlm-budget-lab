@@ -1,0 +1,132 @@
+{
+ "meta": {
+  "regime": "R3",
+  "seed": 0,
+  "recipe": "control",
+  "spec": {
+   "ks": [
+    8,
+    16,
+    32,
+    64
+   ],
+   "widths": [
+    32,
+    64,
+    128
+   ],
+   "ptq_bits": [
+    2,
+    3,
+    4,
+    6,
+    8
+   ],
+   "qat_bits": [
+    2,
+    3,
+    4
+   ],
+   "n_train": 50000,
+   "n_val": 2000,
+   "n_test": 4000,
+   "samples": 100000,
+   "batch": 64,
+   "lr": 0.003,
+   "lr_ref_width": 32,
+   "kd_weight": 0.5,
+   "kd_temperature": 1.0,
+   "control_width": 64,
+   "distil_widths": [
+    32,
+    64
+   ]
+  },
+  "torch": "2.16.0",
+  "python": "3.12.13",
+  "n_test": 4000,
+  "seconds": {
+   "saliency_k8_d64": 10.7,
+   "saliency_k16_d64": 15.7,
+   "saliency_k32_d64": 36.2,
+   "random_k8_d64": 14.2,
+   "random_k16_d64": 20.1,
+   "random_k32_d64": 33.0
+  },
+  "load_average": 16.65625
+ },
+ "rows": [
+  {
+   "regime": "R3",
+   "seed": 0,
+   "recipe": "control",
+   "selector": "saliency",
+   "k": 8,
+   "d": 64,
+   "mode": "fp32",
+   "bits": 32,
+   "val_acc": 0.75,
+   "test_acc": 0.7462499737739563
+  },
+  {
+   "regime": "R3",
+   "seed": 0,
+   "recipe": "control",
+   "selector": "saliency",
+   "k": 16,
+   "d": 64,
+   "mode": "fp32",
+   "bits": 32,
+   "val_acc": 0.7850000262260437,
+   "test_acc": 0.7932500243186951
+  },
+  {
+   "regime": "R3",
+   "seed": 0,
+   "recipe": "control",
+   "selector": "saliency",
+   "k": 32,
+   "d": 64,
+   "mode": "fp32",
+   "bits": 32,
+   "val_acc": 0.7735000252723694,
+   "test_acc": 0.7857499718666077
+  },
+  {
+   "regime": "R3",
+   "seed": 0,
+   "recipe": "control",
+   "selector": "random",
+   "k": 8,
+   "d": 64,
+   "mode": "fp32",
+   "bits": 32,
+   "val_acc": 0.5189999938011169,
+   "test_acc": 0.5120000243186951
+  },
+  {
+   "regime": "R3",
+   "seed": 0,
+   "recipe": "control",
+   "selector": "random",
+   "k": 16,
+   "d": 64,
+   "mode": "fp32",
+   "bits": 32,
+   "val_acc": 0.5065000057220459,
+   "test_acc": 0.5242499709129333
+  },
+  {
+   "regime": "R3",
+   "seed": 0,
+   "recipe": "control",
+   "selector": "random",
+   "k": 32,
+   "d": 64,
+   "mode": "fp32",
+   "bits": 32,
+   "val_acc": 0.5799999833106995,
+   "test_acc": 0.5989999771118164
+  }
+ ]
+}

@@ -1,0 +1,66 @@
+{
+ "meta": {
+  "regime": "R1",
+  "seed": 2,
+  "recipe": "extra",
+  "spec": {
+   "ks": [
+    8,
+    16,
+    32,
+    64
+   ],
+   "widths": [
+    32,
+    64,
+    128
+   ],
+   "ptq_bits": [
+    2,
+    3,
+    4,
+    6,
+    8
+   ],
+   "qat_bits": [
+    2,
+    3,
+    4
+   ],
+   "n_train": 50000,
+   "n_val": 2000,
+   "n_test": 4000,
+   "samples": 100000,
+   "batch": 64,
+   "lr": 0.003,
+   "lr_ref_width": 32,
+   "kd_weight": 0.5,
+   "control_width": 64,
+   "distil_widths": [
+    32,
+    64
+   ]
+  },
+  "torch": "2.16.0",
+  "python": "3.12.13",
+  "n_test": 4000,
+  "seconds": {
+   "learned_k64_d128": 18.2
+  },
+  "load_average": 7.0322265625
+ },
+ "rows": [
+  {
+   "regime": "R1",
+   "seed": 2,
+   "recipe": "extra",
+   "selector": "learned",
+   "k": 64,
+   "d": 128,
+   "mode": "fp32",
+   "bits": 32,
+   "val_acc": 0.8610000014305115,
+   "test_acc": 0.856249988079071
+  }
+ ]
+}

@@ -1,0 +1,10 @@
+regime,definition,low_bit,trade,n_pairs,mean_diff,share_first_wins
+R1,balanced,qat,"more tokens, fewer bits",5,0.05345,1
+R1,balanced,qat,"more tokens, narrower",9,-0.0261204,0.444444
+R1,balanced,qat,"wider, fewer bits",0,nan,nan
+R2,balanced,qat,"more tokens, fewer bits",5,0.0241167,0.6
+R2,balanced,qat,"more tokens, narrower",9,-0.0515093,0.111111
+R2,balanced,qat,"wider, fewer bits",0,nan,nan
+R3,balanced,qat,"more tokens, fewer bits",5,0.0184,0.8
+R3,balanced,qat,"more tokens, narrower",9,-0.0739722,0.111111
+R3,balanced,qat,"wider, fewer bits",0,nan,nan
