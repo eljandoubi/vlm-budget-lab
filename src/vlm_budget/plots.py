@@ -9,9 +9,16 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+from matplotlib.ticker import NullFormatter  # noqa: E402
 
 COLOURS = ("#1f77b4", "#d62728", "#2ca02c")
 DPI = 110
+
+
+def _log_cost_axis(ax) -> None:
+    ax.set_xscale("log")
+    ax.set_xticks([0.03, 0.1, 0.3, 1.0], ["0.03", "0.1", "0.3", "1"])
+    ax.xaxis.set_minor_formatter(NullFormatter())
 
 
 def _save(fig, path: Path) -> None:
@@ -94,7 +101,7 @@ def plot_frontier(rows: list[dict], path: Path) -> None:
         for level in np.quantile([float(r["cost"]) for r in part], (0.25, 0.5, 0.75)):
             ax.axvline(level, color="k", ls=":", lw=0.8)
         ax.set_title(regime)
-        ax.set_xscale("log")
+        _log_cost_axis(ax)
         ax.set_xlabel("cost (largest model = 1)")
         ax.grid(alpha=0.3)
     axes[0].set_ylabel("mean test accuracy")
@@ -133,7 +140,7 @@ def plot_gain(rows: list[dict], path: Path) -> None:
             )
         ax.axhline(0, color="k", lw=0.8)
         ax.set_title(regime)
-        ax.set_xscale("log")
+        _log_cost_axis(ax)
         ax.set_xlabel("cost (largest model = 1)")
         ax.grid(alpha=0.3)
     axes[0].set_ylabel("gain in test accuracy")

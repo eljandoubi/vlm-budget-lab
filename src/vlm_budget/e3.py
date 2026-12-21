@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import numpy as np
 
-from .cost import Config, grid_costs
+from .cost import grid_costs
 from .e2 import allocation
 from .grid import run_cell
 from .plots import plot_gain
@@ -64,11 +64,10 @@ def split_rows(ce_choices: list[dict], kd_choices: list[dict]) -> list[dict]:
     def joint(rows: list[dict]) -> dict:
         return {(r["budget_q"], r["seed"]): r for r in rows if r["method"] == "joint"}
 
-    def common(rows: dict, q) -> Config:
-        picks = [
-            Config(r["k"], r["d"], r["bits"]) for (qq, _), r in rows.items() if qq == q
-        ]
-        return max(set(picks), key=picks.count)
+    def picks(rows: dict, q, seeds: list[int]) -> str:
+        return ";".join(
+            f"{rows[q, s]['k']}/{rows[q, s]['d']}/{rows[q, s]['bits']}" for s in seeds
+        )
 
     a, b = joint(ce_choices), joint(kd_choices)
     out = []
@@ -79,14 +78,13 @@ def split_rows(ce_choices: list[dict], kd_choices: list[dict]) -> list[dict]:
             == (b[q, s]["k"], b[q, s]["d"], b[q, s]["bits"])
             for s in seeds
         ]
-        ce_pick, kd_pick = common(a, q), common(b, q)
         out.append(
             dict(
                 regime=a[q, seeds[0]]["regime"],
                 budget_q=q,
                 share_same_choice=float(np.mean(same)),
-                ce_common=f"k{ce_pick.k} d{ce_pick.d} b{ce_pick.bits}",
-                kd_common=f"k{kd_pick.k} d{kd_pick.d} b{kd_pick.bits}",
+                ce_picks=picks(a, q, seeds),
+                kd_picks=picks(b, q, seeds),
                 ce_test=float(np.mean([a[q, s]["test_acc"] for s in seeds])),
                 kd_test=float(np.mean([b[q, s]["test_acc"] for s in seeds])),
             )

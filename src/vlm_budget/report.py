@@ -130,13 +130,14 @@ def allocation_table(root: Path) -> str:
     for (regime, q), part in sorted(_group(data, "regime", "budget_q").items()):
         by = {r["method"]: r for r in part}
         joint = by["joint"]
-        pick = f"{joint['common_k']}/{joint['common_d']}/{joint['common_bits']}"
+        pick = joint["picks"].replace(";", ", ")
         rows.append(
             [regime, f"{float(q):.2f} ({float(joint['budget']):.3f})"]
             + [_acc(by[m]) for m in methods]
             + [pick]
         )
-    header = ["regime", "budget quantile (cost)"] + names + ["joint pick k/d/bits"]
+    header = ["regime", "budget quantile (cost)"] + names
+    header += ["joint picks k/d/bits, by seed"]
     return markdown_table(rows, header)
 
 
@@ -220,7 +221,7 @@ def gain_table(root: Path) -> str:
     rows = []
     for regime in sorted({r["regime"] for r in data}):
         cells = []
-        for mode, bits in (("fp32", 32), ("ptq", 8), ("ptq", 4), ("ptq", 2)):
+        for mode, bits in (("fp32", 32), ("ptq", 4), ("ptq", 3), ("ptq", 2)):
             part = [
                 r
                 for r in data
@@ -236,7 +237,7 @@ def gain_table(root: Path) -> str:
                 f"({above} above 0, {below} below 0, of {len(part)})"
             )
         rows.append([regime] + cells)
-    header = ["regime", "fp32", "8 bits", "4 bits", "2 bits"]
+    header = ["regime", "fp32", "4 bits", "3 bits", "2 bits"]
     return markdown_table(rows, header)
 
 
@@ -246,8 +247,8 @@ def split_table(root: Path) -> str:
             r["regime"],
             f"{float(r['budget_q']):.2f}",
             f"{float(r['share_same_choice']):.2f}",
-            r["ce_common"],
-            r["kd_common"],
+            r["ce_picks"].replace(";", ", "),
+            r["kd_picks"].replace(";", ", "),
             f"{float(r['ce_test']):.3f}",
             f"{float(r['kd_test']):.3f}",
         ]
@@ -257,8 +258,8 @@ def split_table(root: Path) -> str:
         "regime",
         "budget quantile",
         "seeds with the same pick",
-        "cross-entropy pick",
-        "distilled pick",
+        "cross-entropy picks k/d/bits, by seed",
+        "distilled picks k/d/bits, by seed",
         "test accuracy (CE)",
         "test accuracy (KD)",
     ]

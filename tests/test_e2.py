@@ -59,6 +59,8 @@ def test_joint_search_takes_the_best_configuration_that_fits():
         ]
         assert abs(row["val_acc"] - max(within)) < 1e-12
     assert {r["method"] for r in summary} == set(e2.METHODS)
+    for row in (r for r in summary if r["method"] == "joint"):
+        assert len(row["picks"].split(";")) == row["n_seeds"] == 2
     assert len(gaps) == 3 * len(e2.COMPARISONS)
 
 

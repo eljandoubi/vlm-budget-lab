@@ -84,9 +84,8 @@ def allocation(
                 )
             accs = [test[s][chosen[m][s]] for s in seeds]
             mean, std = mean_std(accs)
-            modal = max(
-                {chosen[m][s] for s in seeds},
-                key=lambda c, m=m: sum(chosen[m][s] == c for s in seeds),
+            picks = ";".join(
+                f"{chosen[m][s].k}/{chosen[m][s].d}/{chosen[m][s].bits}" for s in seeds
             )
             summary.append(
                 dict(
@@ -98,9 +97,7 @@ def allocation(
                     mean=mean,
                     std=std,
                     mean_cost=float(np.mean([costs[chosen[m][s]] for s in seeds])),
-                    common_k=modal.k,
-                    common_d=modal.d,
-                    common_bits=modal.bits,
+                    picks=picks,
                 )
             )
         for a, b in COMPARISONS:
