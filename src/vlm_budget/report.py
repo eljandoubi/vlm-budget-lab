@@ -212,7 +212,7 @@ def gain_table(root: Path) -> str:
     rows = []
     for regime in sorted({r["regime"] for r in data}):
         cells = []
-        for mode, bits in (("fp32", 32), ("qat", 4), ("qat", 2)):
+        for mode, bits in (("fp32", 32), ("ptq", 8), ("ptq", 4), ("ptq", 2)):
             part = [
                 r
                 for r in data
@@ -226,9 +226,8 @@ def gain_table(root: Path) -> str:
                 f"{_signed(float(np.mean(gains)))} ({clear} of {len(part)} above 0)"
             )
         rows.append([regime] + cells)
-    return markdown_table(
-        rows, ["regime", "fp32 students", "4-bit QAT students", "2-bit QAT students"]
-    )
+    header = ["regime", "fp32", "8 bits", "4 bits", "2 bits"]
+    return markdown_table(rows, header)
 
 
 def split_table(root: Path) -> str:

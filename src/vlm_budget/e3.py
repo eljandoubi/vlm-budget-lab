@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 
 from .cost import Config, grid_costs
@@ -115,18 +117,19 @@ def main(argv=None) -> None:
     parser.add_argument("--tabulate-only", action="store_true")
     args = parser.parse_args(argv)
     spec, regimes, seeds, root, work = settings(args)
+    students = replace(spec, qat_bits=())
     if not args.tabulate_only:
         for regime in regimes:
             for seed in seeds:
-                run_cell(regime, seed, "kd", spec, root / "raw", work)
+                run_cell(regime, seed, "kd", students, root / "raw", work)
     gains, splits = [], []
     for regime in regimes:
         ce = load_cells(root, regime, seeds, "ce")
         kd = load_cells(root, regime, seeds, "kd")
-        gains += gain_rows(regime, ce, kd)
+        gains += gain_rows(regime, ce, kd, low_bit="ptq")
         kd_full = {s: with_teacher_rows(kd[s], ce[s], spec) for s in seeds}
-        ce_choices, _, _ = allocation(regime, ce, n_boot=10)
-        kd_choices, _, _ = allocation(regime, kd_full, n_boot=10)
+        ce_choices, _, _ = allocation(regime, ce, low_bit="ptq", n_boot=10)
+        kd_choices, _, _ = allocation(regime, kd_full, low_bit="ptq", n_boot=10)
         splits += split_rows(ce_choices, kd_choices)
     write_csv(root / "e3_gain.csv", gains)
     write_csv(root / "e3_split.csv", splits)
