@@ -18,7 +18,9 @@ def _stat(cells: list[Cell], key: tuple) -> tuple[float, float, int]:
     return mean, std, len(cells)
 
 
-def knob_rows(regime: str, cells: list[Cell], spec: GridSpec) -> list[dict]:
+def knob_rows(
+    regime: str, cells: list[Cell], spec: GridSpec, extra: list[Cell] | None = None
+) -> list[dict]:
     """Test accuracy against tokens, width and bits, the other two knobs at maximum."""
     k_max, d_max = max(spec.ks), max(spec.widths)
     rows = []
@@ -46,6 +48,19 @@ def knob_rows(regime: str, cells: list[Cell], spec: GridSpec) -> list[dict]:
         add("bits", bits, "ptq", k_max, d_max, bits)
     for bits in spec.qat_bits:
         add("bits", bits, "qat", k_max, d_max, bits)
+    if extra:
+        mean, std, n = _stat(extra, ("learned", k_max, d_max, "fp32", 32))
+        rows.append(
+            dict(
+                regime=regime,
+                knob="bits",
+                value=32,
+                mode="extra",
+                n_seeds=n,
+                mean=mean,
+                std=std,
+            )
+        )
     return rows
 
 
@@ -102,7 +117,7 @@ def baseline_rows(regime: str, seeds: list[int], spec: GridSpec) -> list[dict]:
 def train(spec, regimes, seeds, root: Path, work: Path) -> None:
     for regime in regimes:
         for seed in seeds:
-            for recipe in ("ce", "control"):
+            for recipe in ("ce", "control", "extra"):
                 run_cell(regime, seed, recipe, spec, root / "raw", work)
 
 
@@ -111,7 +126,8 @@ def tabulate(spec, regimes, seeds, root: Path) -> None:
     for regime in regimes:
         ce = list(load_cells(root, regime, seeds, "ce").values())
         control = list(load_cells(root, regime, seeds, "control").values())
-        knobs += knob_rows(regime, ce, spec)
+        extra = list(load_cells(root, regime, seeds, "extra").values())
+        knobs += knob_rows(regime, ce, spec, extra)
         controls += control_rows(regime, ce, control, spec)
         baselines += baseline_rows(regime, seeds, spec)
     write_csv(root / "e1_knobs.csv", knobs)

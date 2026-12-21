@@ -106,11 +106,11 @@ def finetune_quantized(
     model: BudgetNet,
     train: Split,
     spec: TrainSpec,
-    bits: int,
+    bits: int | None,
     seed: int,
     teacher_logits: torch.Tensor | None = None,
 ) -> BudgetNet:
-    """Copy the model, fake-quantize it to `bits` and fine-tune with the STE."""
+    """Copy the model, round it to `bits` (no rounding if None) and fine-tune it."""
     student = copy.deepcopy(model)
     set_bits(student, bits)
     short = replace(

@@ -66,7 +66,7 @@ def knob_tables(root: Path) -> str:
         )
     bits = [r for r in data if r["knob"] == "bits"]
     values = sorted(
-        {int(r["value"]) for r in bits if r["mode"] != "fp32"}, reverse=True
+        {int(r["value"]) for r in bits if r["mode"] in ("ptq", "qat")}, reverse=True
     )
     rows = []
     for regime in sorted({r["regime"] for r in bits}):
@@ -78,6 +78,10 @@ def knob_tables(root: Path) -> str:
                 [regime, name, _acc(fp32)]
                 + [_acc(by[v]) if v in by else "-" for v in values]
             )
+        extra = next(r for r in mine if r["mode"] == "extra")
+        rows.append(
+            [regime, "fp32, fine-tuned like QAT", _acc(extra)] + ["-"] * len(values)
+        )
     header = ["regime", "recipe", "fp32"] + [f"{v} bits" for v in values]
     out.append("weight bits (64 tokens, width 128)\n\n" + markdown_table(rows, header))
     return "\n\n".join(out)

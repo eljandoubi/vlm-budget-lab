@@ -62,6 +62,8 @@ def plan(recipe: str, spec: GridSpec) -> list[tuple[str, int, int]]:
     if recipe == "control":
         small = [k for k in spec.ks if k < max(spec.ks)]
         return [(s, k, spec.control_width) for s in SELECTOR_CONTROLS for k in small]
+    if recipe == "extra":
+        return [("learned", max(spec.ks), max(spec.widths))]
     raise ValueError(f"unknown recipe {recipe!r}")
 
 
@@ -95,6 +97,9 @@ def run_cell(
     prior = load_cell(prefix) if finished else None
     rows = prior.rows if prior else []
     arrays = prior.correct if prior else {}
+    done = {(r["selector"], r["k"], r["d"]) for r in rows if r["mode"] == "fp32"}
+    if prior and all(m in done for m in plan(recipe, spec)):
+        return prior
     meta = {
         "regime": regime,
         "seed": seed,
@@ -140,9 +145,14 @@ def run_cell(
         tspec = train_spec(spec, recipe, d)
         torch.manual_seed(10_000 * seed + 100 * k + d)
         model = BudgetNet(d, k, selector)
-        fit(model, train, tspec, seed, logits)
+        if recipe == "extra":
+            # control for QAT: the same extra examples as its fine-tune, no rounding
+            model.load_state_dict(torch.load(teacher_path(work_dir, regime, seed)))
+            model = finetune_quantized(model, train, tspec, None, seed)
+        else:
+            fit(model, train, tspec, seed, logits)
         record(model, selector, k, d, "fp32", 32)
-        if recipe != "control":
+        if recipe not in ("control", "extra"):
             for bits in spec.ptq_bits:
                 set_bits(model, bits)
                 record(model, selector, k, d, "ptq", bits)

@@ -13,6 +13,8 @@ def test_quick_pipeline_runs_every_experiment(tmp_path, monkeypatch, capsys):
 
     knobs = read_csv(root / "e1_knobs.csv")
     assert {r["knob"] for r in knobs} == {"tokens", "width", "bits"}
+    modes = {r["mode"] for r in knobs if r["knob"] == "bits"}
+    assert modes == {"fp32", "ptq", "qat", "extra"}
     assert all(0.0 <= float(r["mean"]) <= 1.0 for r in knobs)
     controls = read_csv(root / "e1_controls.csv")
     assert {r["selector"] for r in controls} == {
@@ -50,3 +52,4 @@ def test_quick_pipeline_runs_every_experiment(tmp_path, monkeypatch, capsys):
     printed = capsys.readouterr().out
     assert all(f"## {name}" in printed for name in report.SECTIONS)
     assert printed.count("| regime") >= 8
+    assert "fp32, fine-tuned like QAT" in printed and "32 bits" not in printed
