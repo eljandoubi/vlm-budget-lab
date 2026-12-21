@@ -1,4 +1,4 @@
-"""E2: allocation at equal cost, joint search against one-at-a-time rules."""
+"""E2: allocation under a cost budget, joint search against one-at-a-time rules."""
 
 from vlm_budget.e2 import main
 
