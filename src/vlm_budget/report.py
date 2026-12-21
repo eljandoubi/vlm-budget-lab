@@ -184,17 +184,14 @@ def sensitivity_table(root: Path) -> str:
 
 
 def trade_table(root: Path) -> str:
-    rows = [
-        [
-            r["regime"],
-            r["trade"],
-            r["n_pairs"],
-            _signed(float(r["mean_diff"])),
-            f"{float(r['share_first_wins']):.2f}",
-        ]
-        for r in read_csv(root / "e2_trades.csv")
-        if r["definition"] == "balanced" and r["low_bit"] == "qat"
-    ]
+    rows = []
+    for r in read_csv(root / "e2_trades.csv"):
+        if r["definition"] != "balanced" or r["low_bit"] != "qat":
+            continue
+        n = int(r["n_pairs"])
+        diff = _signed(float(r["mean_diff"])) if n else "-"
+        share = f"{float(r['share_first_wins']):.2f}" if n else "-"
+        rows.append([r["regime"], r["trade"], str(n), diff, share])
     return markdown_table(
         rows,
         [

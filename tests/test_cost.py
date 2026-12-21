@@ -1,6 +1,8 @@
 import dataclasses
 
 import pytest
+import torch
+from torch.utils.flop_counter import FlopCounterMode
 
 from vlm_budget import cost as cs
 from vlm_budget.cost import Config
@@ -71,3 +73,13 @@ def test_reference_is_the_largest_configuration():
     costs = cs.grid_costs()
     assert max(costs.values()) == pytest.approx(1.0)
     assert len(costs) == 72
+
+
+def test_flops_match_the_framework_count():
+    for k, d in [(8, 32), (64, 32), (16, 128)]:
+        model = BudgetNet(d, k).eval()
+        patches, q = torch.rand(1, 64, 48), torch.tensor([[1, 9, 0]])
+        with FlopCounterMode(display=False) as counter, torch.no_grad():
+            model(patches, q)
+        products = 2 * 64 * 16 if k < 64 else 0
+        assert cs.flops(Config(k, d, 32)) == counter.get_total_flops() + products
